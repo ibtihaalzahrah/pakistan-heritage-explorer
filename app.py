@@ -1,4 +1,6 @@
 import base64
+import csv
+import datetime
 import re
 from pathlib import Path
 
@@ -16,12 +18,26 @@ st.set_page_config(page_title="Pakistan Heritage Explorer", page_icon="🏛️",
 
 BASE = Path(__file__).parent
 ASSETS = BASE / "assets"
+LOG_FILE = BASE / "data" / "question_log.csv"
 DISTANCE_PATTERN = re.compile(
     r"\b(distance|how far|far|away|km|kilomet\w*|minutes?|travel|drive|reach|nearest|near me|from me)\b",
     re.IGNORECASE,
 )
 PAGES = ["Home", "Explore", "Plan a day", "Ask", "About"]
 GRADIENT = "linear-gradient(135deg, #0f3d3e, #1b6b5f 60%, #c9a227)"
+
+
+def log_question(question, outcome, site_name=""):
+    """Append one row per question: time, question, outcome, matched site."""
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    is_new = not LOG_FILE.exists()
+    with open(LOG_FILE, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if is_new:
+            w.writerow(["time", "question", "outcome", "site"])
+        w.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
+                    question, outcome, site_name])
+
 
 CSS = """
 <style>
@@ -368,16 +384,19 @@ def page_ask():
         return
 
     if DISTANCE_PATTERN.search(q):
+        log_question(q, "distance")
         answer_distance(q)
         return
 
     if is_count_question(q):
         matches = retriever.count_matches(q)
         if not matches:
+            log_question(q, "refused")
             st.markdown(f"<div class='refuse'><b>Refused.</b> No site in the {len(df)}-record dataset "
                         "matches this question, so the app will not guess a number.</div>",
                         unsafe_allow_html=True)
             return
+        log_question(q, "count")
         st.markdown(f"<div class='answer-head'><b>{len(matches)}</b> site(s) in the {len(df)}-record "
                     "verified dataset match. This counts the dataset, not every site in Pakistan.</div>",
                     unsafe_allow_html=True)
@@ -391,12 +410,14 @@ def page_ask():
     results = retriever.retrieve(q)
     cov = retriever.coverage(q, results)
     if not retriever.should_answer(q, results):
+        log_question(q, "refused")
         st.markdown(f"<div class='refuse'><b>Refused.</b> {ABSTAIN_MESSAGE}<br>"
                     f"<small>Only {cov:.0%} of the meaningful words in your question appear in the "
                     "closest record, so the app declines rather than guess.</small></div>",
                     unsafe_allow_html=True)
         return
 
+    log_question(q, "answered", results[0].site.name if results else "")
     st.markdown(f"<div class='answer-head'><b>Answered</b> from the verified dataset · "
                 f"{cov:.0%} of your question's words matched</div>", unsafe_allow_html=True)
     for r in [x for x in results if x.score > 0]:
