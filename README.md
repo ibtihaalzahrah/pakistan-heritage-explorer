@@ -57,6 +57,7 @@ streamlit run app.py
 ```
 
 The app opens in your browser at `http://localhost:8501`.
+
 ## Run the full stack with Docker Compose
 
 The Compose file starts five services: the Streamlit app, a RabbitMQ worker, RabbitMQ, Prometheus and Grafana.
@@ -81,13 +82,13 @@ When someone asks a question in the app, the app sends it to the `questions` que
 
 The worker exposes a counter, `questions_processed_total`, labelled by outcome (`answered`, `refused`, `count` or `distance`). Prometheus scrapes it every 15 seconds.
 
-### Connect Grafana to Prometheus
+### Grafana
 
-1. In Grafana, go to Connections → Data sources → Add data source → Prometheus.
-2. Set the Prometheus server URL to `http://prometheus:9090`. Inside Compose, the service name is the address.
-3. Click Save & test.
+Grafana loads its data source and dashboard automatically when the stack starts. No manual import is needed.
 
-To load the saved dashboard, go to Dashboards → New → Import and upload `grafana/heritage-dashboard.json`. If the data source has a different ID after import, select it from the dropdown.
+Open http://localhost:3000, log in with admin / admin, and go to Dashboards → Heritage explorer. The panel shows `questions_processed_total`, the counter the worker publishes for each answered question. The panel shows "No data" until at least one question has been answered. Ask a question at http://localhost:8501, then wait about 30 seconds for Prometheus to scrape the worker.
+
+The provisioning files are in `grafana/provisioning/` (data source and dashboard loader). The dashboard JSON is in `grafana/dashboards/`.
 
 ### Stop the stack
 
@@ -99,6 +100,7 @@ docker compose down
 
 - The LLM version (`rag_llm.py`) is not part of the Compose stack. It still needs Ollama on your computer.
 - The app writes its question log to the `data/` folder on the host, so the log survives container restarts.
+- The Compose file uses unpinned image tags (`grafana/grafana`, `prom/prometheus`, `rabbitmq:3-management`). The dashboard was exported from Grafana 13, so a future image update could change behaviour.
 
 ## Known limits
 
