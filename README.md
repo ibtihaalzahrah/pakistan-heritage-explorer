@@ -57,6 +57,48 @@ streamlit run app.py
 ```
 
 The app opens in your browser at `http://localhost:8501`.
+## Run the full stack with Docker Compose
+
+The Compose file starts five services: the Streamlit app, a RabbitMQ worker, RabbitMQ, Prometheus and Grafana.
+
+```
+docker compose up --build
+```
+
+Open these addresses once the containers are running:
+
+| Service | Address | Login |
+|---|---|---|
+| Heritage Explorer app | http://localhost:8501 | none |
+| Worker metrics | http://localhost:8001 | none |
+| Prometheus | http://localhost:9090 | none |
+| Grafana | http://localhost:3000 | admin / admin (set a new password on first login) |
+| RabbitMQ management | http://localhost:15672 | guest / guest |
+
+### How a question is logged
+
+When someone asks a question in the app, the app sends it to the `questions` queue in RabbitMQ. The worker reads the message, writes a row to `data/question_log.csv`, and only then confirms the message. If RabbitMQ is unreachable, the app writes the log row itself, so no question is lost.
+
+The worker exposes a counter, `questions_processed_total`, labelled by outcome (`answered`, `refused`, `count` or `distance`). Prometheus scrapes it every 15 seconds.
+
+### Connect Grafana to Prometheus
+
+1. In Grafana, go to Connections → Data sources → Add data source → Prometheus.
+2. Set the Prometheus server URL to `http://prometheus:9090`. Inside Compose, the service name is the address.
+3. Click Save & test.
+
+To load the saved dashboard, go to Dashboards → New → Import and upload `grafana/heritage-dashboard.json`. If the data source has a different ID after import, select it from the dropdown.
+
+### Stop the stack
+
+```
+docker compose down
+```
+
+### Known limits of the Compose setup
+
+- The LLM version (`rag_llm.py`) is not part of the Compose stack. It still needs Ollama on your computer.
+- The app writes its question log to the `data/` folder on the host, so the log survives container restarts.
 
 ## Known limits
 
