@@ -1,0 +1,43 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  worker:
+    build: .
+    command: python worker.py
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8001:8001"
+    depends_on:
+      - rabbitmq
+
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - rabbitmq
+
+  prometheus:
+    image: prom/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

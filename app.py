@@ -1,10 +1,13 @@
 import base64
 import csv
 import datetime
+import json
+import os
 import re
 from pathlib import Path
 
 import folium
+import pika
 import streamlit as st
 from streamlit_folium import st_folium
 from streamlit_js_eval import get_geolocation
@@ -19,6 +22,7 @@ st.set_page_config(page_title="Pakistan Heritage Explorer", page_icon="🏛️",
 BASE = Path(__file__).parent
 ASSETS = BASE / "assets"
 LOG_FILE = BASE / "data" / "question_log.csv"
+RABBIT_HOST = os.environ.get("RABBITMQ_HOST", "localhost")
 DISTANCE_PATTERN = re.compile(
     r"\b(distance|how far|far|away|km|kilomet\w*|minutes?|travel|drive|reach|nearest|near me|from me)\b",
     re.IGNORECASE,
@@ -37,6 +41,29 @@ def log_question(question, outcome, site_name=""):
             w.writerow(["time", "question", "outcome", "site"])
         w.writerow([datetime.datetime.now().isoformat(timespec="seconds"),
                     question, outcome, site_name])
+
+
+def publish_question(question, outcome, site_name=""):
+    """Send the question to RabbitMQ. If the queue is unreachable, log directly."""
+    event = {
+        "time": datetime.datetime.now().isoformat(timespec="seconds"),
+        "question": question,
+        "outcome": outcome,
+        "site": site_name,
+    }
+    try:
+        conn = pika.BlockingConnection(pika.ConnectionParameters(RABBIT_HOST, socket_timeout=2))
+        ch = conn.channel()
+        ch.queue_declare(queue="questions", durable=True)
+        ch.basic_publish(
+            exchange="",
+            routing_key="questions",
+            body=json.dumps(event),
+            properties=pika.BasicProperties(delivery_mode=2),
+        )
+        conn.close()
+    except Exception:
+        log_question(question, outcome, site_name)
 
 
 CSS = """
@@ -384,19 +411,19 @@ def page_ask():
         return
 
     if DISTANCE_PATTERN.search(q):
-        log_question(q, "distance")
+        publish_question(q, "distance")
         answer_distance(q)
         return
 
     if is_count_question(q):
         matches = retriever.count_matches(q)
         if not matches:
-            log_question(q, "refused")
+            publish_question(q, "refused")
             st.markdown(f"<div class='refuse'><b>Refused.</b> No site in the {len(df)}-record dataset "
                         "matches this question, so the app will not guess a number.</div>",
                         unsafe_allow_html=True)
             return
-        log_question(q, "count")
+        publish_question(q, "count")
         st.markdown(f"<div class='answer-head'><b>{len(matches)}</b> site(s) in the {len(df)}-record "
                     "verified dataset match. This counts the dataset, not every site in Pakistan.</div>",
                     unsafe_allow_html=True)
@@ -410,14 +437,14 @@ def page_ask():
     results = retriever.retrieve(q)
     cov = retriever.coverage(q, results)
     if not retriever.should_answer(q, results):
-        log_question(q, "refused")
+        publish_question(q, "refused")
         st.markdown(f"<div class='refuse'><b>Refused.</b> {ABSTAIN_MESSAGE}<br>"
                     f"<small>Only {cov:.0%} of the meaningful words in your question appear in the "
                     "closest record, so the app declines rather than guess.</small></div>",
                     unsafe_allow_html=True)
         return
 
-    log_question(q, "answered", results[0].site.name if results else "")
+    publish_question(q, "answered", results[0].site.name if results else "")
     st.markdown(f"<div class='answer-head'><b>Answered</b> from the verified dataset · "
                 f"{cov:.0%} of your question's words matched</div>", unsafe_allow_html=True)
     for r in [x for x in results if x.score > 0]:
