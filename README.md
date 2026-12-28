@@ -21,7 +21,7 @@ A web app for visitors to Pakistan's heritage sites. Every answer comes from a v
 - **70 sites** in `data/heritage_sites.csv`. Each row has a source link and the date it was checked.
 - **Six UNESCO World Heritage Sites**, with names and dates from UNESCO's records.
 - **Most other sites** come from Department of Archaeology and Museums records, linked from each row. Each record was checked against its link.
-- `data_loader.py` rejects missing fields, duplicate IDs and coordinates outside Pakistan.
+- `data_loader.py` checks each row for missing fields, duplicate IDs and coordinates outside Pakistan. It reports problems instead of dropping rows. Current result: 70 rows in, 70 rows out, no problems.
 
 ## Source notes
 
@@ -68,6 +68,6 @@ The app opens in your browser at `http://localhost:8501`.
 
 ## Sources
 
-- UNESCO World Heritage Centre, list entries 138, 139, 140, 143, 171, 586 and 138, and the Taxila nomination (entry 139).
+- UNESCO World Heritage Centre, list entries 138, 139, 140, 143, 171 and 586, and the Taxila nomination (entry 139).
 - Department of Archaeology and Museums, Pakistan, site records, linked in each row.
 - Wikipedia, for the secondary sources listed above.
